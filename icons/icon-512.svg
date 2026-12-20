@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#EE0033"/>
+  <path d="M256 88l120 48v104c0 82-52 148-120 184-68-36-120-102-120-184V136l120-48z" fill="#FFFFFF"/>
+  <text x="256" y="294" text-anchor="middle" font-family="system-ui,sans-serif" font-size="104" font-weight="900" fill="#EE0033">SOS</text>
+</svg>

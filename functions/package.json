@@ -1,0 +1,10 @@
+{
+  "name": "thcs-long-phuoc-sos-functions",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "20" },
+  "dependencies": {
+    "firebase-functions": "^6.0.1"
+  }
+}

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://firebasestorage.googleapis.com; media-src 'self' blob: https://firebasestorage.googleapis.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#EE0033" />
+  <meta property="og:title" content="Hộp Thư Ẩn Danh &amp; SOS – THCS Long Phước - TP. Đồng Nai" />
+  <meta property="og:description" content="Cổng tiếp nhận thư ẩn danh Zero-PII &amp; SOS khẩn cấp bất biến chính thức của THCS Long Phước - TP. Đồng Nai." />
+  <meta property="og:image" content="./assets/cover-school.jpg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>THCS Long Phước – Hộp Thư Ẩn Danh &amp; SOS Chính Thức</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
+  <link rel="apple-touch-icon" href="./assets/cover-school.jpg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ===== KHÓA TOÀN MÀN HÌNH KHI ĐANG PHÁT SOS / MIC KHẨN CẤP ===== -->
+  <div id="sosLockOverlay" class="sos-lock-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="sosLockTitle">
+    <div class="sos-lock-card">
+      <div class="sos-lock-badge">● ĐANG PHÁT SOS &amp; MIC KHẨN CẤP (LIÊN TỤC)</div>
+      <h1 id="sosLockTitle" class="sos-lock-title">Báo động đang hoạt động</h1>
+      <div id="sosLockTimer" class="sos-lock-timer">00:00</div>
+      <p class="panel-note" style="color:#FDE68A;margin-bottom:10px;">
+        Âm thanh còi và mic khẩn cấp sẽ phát <strong>liên tục không tự tắt</strong> cho tới khi bạn chủ động bấm nút <strong>Kết thúc</strong> bên dưới.
+      </p>
+      <div class="sos-telemetry">
+        <div><span>GPS gần nhất:</span> <strong id="lockGpsText">Đang định vị…</strong></div>
+        <div><span>Mic khẩn cấp:</span> <strong id="lockAudioText">Đang ghi…</strong></div>
+        <div><span>Camera:</span> <strong id="lockCameraText">Đang mở…</strong></div>
+        <div><span>Giữ sáng màn hình:</span> <strong id="lockWakeText">Đã bật</strong></div>
+      </div>
+      <div class="sos-video-wrap">
+        <video id="lockVideoPreview" autoplay playsinline muted class="sos-video"></video>
+        <div id="lockVideoFallback" class="sos-video-fallback hidden">Thiết bị không có quyền Camera – vẫn duy trì còi, mic &amp; GPS liên tục.</div>
+      </div>
+      <a id="lockCallPoliceBtn" href="tel:113" class="btn-call-primary" style="margin-bottom:8px;">📞 Gọi ngay 113 (Nhập sẵn số)</a>
+      <button id="lockSwitchCamBtn" type="button" class="btn btn-secondary btn-full">🔄 Đổi Camera trước / sau</button>
+      <button id="lockEndSosBtn" type="button" class="sos-lock-end-btn">■ KẾT THÚC SOS &amp; GỬI VỊ TRÍ GOOGLE MAPS</button>
+    </div>
+  </div>
+
+  <!-- ===== KHÓA TOÀN MÀN HÌNH KHI PHÁT HIỆN VPN / PROXY ===== -->
+  <div id="vpnLockOverlay" class="vpn-lock hidden" role="alertdialog" aria-modal="true" aria-labelledby="vpnLockTitle">
+    <div class="vpn-lock-card">
+      <div class="vpn-lock-icon" aria-hidden="true">⛔</div>
+      <div class="pill pill-hot">CẢNH BÁO AN NINH MẠNG</div>
+      <h1 id="vpnLockTitle" class="vpn-lock-title">Phát hiện VPN / Proxy</h1>
+      <p id="vpnLockDesc" class="vpn-lock-desc">
+        Hệ thống chính thức <strong>THCS Long Phước - TP. Đồng Nai</strong> không cho phép sử dụng khi đang bật VPN, Proxy hoặc ứng dụng định tuyến ẩn IP (như 1.1.1.1 WARP, OpenVPN, WireGuard).
+      </p>
+      <div id="vpnLockMeta" class="vpn-lock-meta">Nguồn phát hiện: Đang kiểm tra…</div>
+      <button id="recheckVpnBtn" type="button" class="btn btn-primary btn-full">Tôi đã tắt VPN – Kiểm tra lại</button>
+    </div>
+  </div>
+
+  <!-- ===== MÀN HÌNH NGỤY TRANG (QUICK EXIT / MÁY TÍNH BỎ TÚI) ===== -->
+  <div id="quickExitScreen" class="disguise-screen hidden" aria-hidden="true">
+    <div class="calc-box">
+      <div class="calc-top">
+        <span>Máy tính</span>
+        <button id="exitDisguiseBtn" type="button" class="calc-return-btn" title="Quay lại">×</button>
+      </div>
+      <div id="calcDisplay" class="calc-display">0</div>
+      <div class="calc-grid" id="calcGrid">
+        <button type="button" data-k="C">C</button>
+        <button type="button" data-k="/">÷</button>
+        <button type="button" data-k="*">×</button>
+        <button type="button" data-k="B">⌫</button>
+        <button type="button" data-k="7">7</button>
+        <button type="button" data-k="8">8</button>
+        <button type="button" data-k="9">9</button>
+        <button type="button" data-k="-">−</button>
+        <button type="button" data-k="4">4</button>
+        <button type="button" data-k="5">5</button>
+        <button type="button" data-k="6">6</button>
+        <button type="button" data-k="+">+</button>
+        <button type="button" data-k="1">1</button>
+        <button type="button" data-k="2">2</button>
+        <button type="button" data-k="3">3</button>
+        <button type="button" data-k="=" class="calc-eq">=</button>
+        <button type="button" data-k="0" class="calc-zero">0</button>
+        <button type="button" data-k=".">.</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Offline & Security Banners -->
+    <div id="offlineBanner" class="banner banner-offline hidden" role="alert" aria-live="assertive">
+      <span class="banner-dot"></span>
+      <span>Mất kết nối Internet – Đã khóa gửi thư, Live Chat và kích hoạt SOS mới. Tọa độ GPS cuối cùng vẫn được chốt an toàn.</span>
+    </div>
+    <div id="configBanner" class="banner banner-config hidden" role="status">
+      <span>Chưa kết nối Firebase Production trong <code>config.js</code> – Đang lưu trữ cục bộ an toàn trên thiết bị. Xem mục <strong>Hướng dẫn</strong> để bật đồng bộ máy chủ.</span>
+    </div>
+    <div id="devtoolsBanner" class="banner banner-warn hidden" role="alert">
+      <span>Cảnh báo an ninh: Phát hiện thao tác công cụ nhà phát triển. Mọi quyền duyệt và tính bất biến đều bị khóa cứng trên máy chủ.</span>
+      <button id="dismissDevtoolsBtn" type="button" class="banner-close" aria-label="Đóng">×</button>
+    </div>
+
+    <!-- Top Header (Apple Liquid Glass × Viettel #EE0033) -->
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-shield" aria-hidden="true">SOS</div>
+        <div class="brand-text">
+          <div class="brand-school">THCS LONG PHƯỚC - TP. ĐỒNG NAI</div>
+          <div class="brand-sub">
+            <span id="envBadge" class="pill pill-official">● CHÍNH THỨC v3.1</span>
+            <span id="networkBadge" class="pill pill-online">● Trực tuyến</span>
+            <span id="vpnBadge" class="pill pill-safe">🛡 Không VPN</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="quickExitBtn" type="button" class="icon-btn" title="Thoát nhanh ẩn nấp (Ngụy trang máy tính)" aria-label="Thoát nhanh">🧮</button>
+        <button id="fontScaleBtn" type="button" class="icon-btn" title="Phóng to / Thu nhỏ cỡ chữ" aria-label="Cỡ chữ">A+</button>
+        <button id="themeToggleBtn" type="button" class="icon-btn" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng hoặc Tối">◐</button>
+        <button id="modOpenBtn" type="button" class="icon-btn icon-btn-mod" title="Đăng nhập Quản trị (2 tài khoản duyệt)" aria-label="Quản trị">🛡</button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <!-- Side Navigation (Desktop >= 920px) / Bottom Thumb Bar (Mobile) -->
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <button type="button" class="nav-btn active" data-tab="tab-feed">
+          <span class="nav-icon">🔥</span>
+          <span>Bảng Nóng</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="tab-compose">
+          <span class="nav-icon">✉</span>
+          <span>Gửi thư</span>
+        </button>
+        <button type="button" class="nav-btn nav-btn-sos" data-tab="tab-sos">
+          <span class="nav-icon-sos">SOS</span>
+          <span>Khẩn cấp</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="tab-chat">
+          <span class="nav-icon">💬</span>
+          <span>Live Chat</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="tab-vault">
+          <span class="nav-icon">💾</span>
+          <span>Lưu &amp; Hướng dẫn</span>
+        </button>
+      </nav>
+
+      <!-- Main Scrollable Viewport -->
+      <main class="app-main">
+        <!-- TAB 1: BẢNG NÓNG & ẢNH BÌA CHÍNH THỨC -->
+        <section id="tab-feed" class="tab-view active" aria-label="Bảng Nóng và Diễn đàn">
+          <div class="cover-hero">
+            <img src="./assets/cover-school.jpg" alt="Tập thể Cán bộ, Giáo viên Trường THCS Long Phước - TP. Đồng Nai" class="cover-photo" />
+            <div class="cover-scrim"></div>
+            <div class="cover-shimmer" aria-hidden="true"></div>
+            <div class="cover-content">
+              <div class="cover-top-row">
+                <span class="pill pill-glass">✨ CỔNG CHÍNH THỨC</span>
+                <span class="pill pill-glass">Zero-PII • Bất biến</span>
+              </div>
+              <h1 class="cover-title">Trường THCS Long Phước</h1>
+              <p class="cover-sub">Hộp Thư Ẩn Danh &amp; SOS Khẩn Cấp – TP. Đồng Nai. Không lưu IP, IMEI, email hay SĐT; khóa cứng chặn VPN.</p>
+              <div class="cover-meta-grid">
+                <div class="cover-meta-chip">
+                  <span>Phiên ẩn danh</span>
+                  <strong id="sessionAliasLabel">Đang khởi tạo…</strong>
+                </div>
+                <div class="cover-meta-chip">
+                  <span>GPS cuối đã chốt</span>
+                  <strong id="lastGpsLabel">Chưa có tọa độ</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="announcementStrip" class="announce-strip hidden" role="note"></div>
+
+          <!-- NÚT SOS TO NHẤT & ĐẬM NHẤT NGAY TRANG CHỦ (CHỐNG ẤN NHẦM: GIỮ ĐỦ 3 GIÂY) -->
+          <div class="sos-spotlight" aria-label="Nút SOS khẩn cấp trung tâm">
+            <span class="pill pill-hot">ƯU TIÊN SỐ 1 • BỎ QUA DUYỆT • BẤT BIẾN</span>
+            <h2 class="sos-spotlight-title">SOS KHẨN CẤP</h2>
+            <p class="sos-spotlight-desc">Chỉ kích hoạt khi <strong>giữ chặt đủ 3 giây</strong> để chống ấn nhầm. Thả tay sớm sẽ tự hủy an toàn.</p>
+            <label class="sos-mic-toggle">
+              <input id="homeEmergencyMicToggle" type="checkbox" checked />
+              <span>Bật chế độ Mic &amp; còi khẩn cấp (kêu liên tục đến khi bấm Kết thúc)</span>
+            </label>
+            <div class="sos-giant-wrap">
+              <svg class="sos-giant-ring" viewBox="0 0 248 248" aria-hidden="true">
+                <circle class="sos-giant-track" cx="124" cy="124" r="108"></circle>
+                <circle id="homeSosRing" class="sos-giant-progress" cx="124" cy="124" r="108"></circle>
+              </svg>
+              <button id="homeSosHoldBtn" type="button" class="sos-giant-btn online-gated" aria-label="Giữ 3 giây để phát SOS khẩn cấp">
+                <span id="homeSosMainText" class="sos-giant-main">SOS</span>
+                <span id="homeSosSubText" class="sos-giant-sub">GIỮ ĐỦ 3 GIÂY</span>
+              </button>
+            </div>
+            <div id="homeSosHint" class="sos-status-text">Sẵn sàng khi có Internet / Data trực tiếp (không VPN)</div>
+          </div>
+
+          <!-- NÚT GỌI CƠ QUAN CHỨC NĂNG KHẨN CẤP (CHUYỂN THẲNG SANG MÀN HÌNH GỌI NHẬP SẴN SỐ) -->
+          <div class="call-authority-panel" aria-label="Gọi cơ quan chức năng khẩn cấp">
+            <a href="tel:113" class="btn-call-primary">
+              <span>📞</span>
+              <span>Gọi Công an khẩn cấp (113) – Nhập sẵn số</span>
+            </a>
+            <div class="hotline-bar hotline-bar-4" id="hotlineBar">
+              <a href="tel:111" class="hotline-chip">
+                <strong>111</strong>
+                <span>Bảo vệ trẻ em</span>
+              </a>
+              <a href="tel:113" class="hotline-chip hotline-urgent">
+                <strong>113</strong>
+                <span>Công an</span>
+              </a>
+              <a href="tel:114" class="hotline-chip">
+                <strong>114</strong>
+                <span>Cứu hỏa</span>
+              </a>
+              <a href="tel:115" class="hotline-chip">
+                <strong>115</strong>
+                <span>Cấp cứu</span>
+              </a>
+            </div>
+            <a id="localAuthorityCallBtn" href="tel:" class="btn btn-secondary btn-full hidden"></a>
+          </div>
+
+          <div class="section-head">
+            <h2>🚨 SOS Khẩn Cấp (Ghim đầu Bảng Nóng)</h2>
+            <span id="sosCountBadge" class="count-badge count-hot">0</span>
+          </div>
+          <div id="hotBoardList" class="card-list"></div>
+
+          <div class="section-head">
+            <h2>Diễn đàn Hộp Thư Ẩn Danh</h2>
+            <span id="approvedCountBadge" class="count-badge">0</span>
+          </div>
+                    <div id="feedToolbar" class="feed-toolbar">
+            <input id="feedSearchInput" type="search" class="field-input field-compact" placeholder="🔎 Tìm bài viết trong diễn đàn…" />
+            <div id="categoryFilterBar" class="chip-scroll">
+              <button type="button" class="filter-chip active" data-cat="all">Tất cả</button>
+              <button type="button" class="filter-chip" data-cat="an-toan">An toàn học đường</button>
+              <button type="button" class="filter-chip" data-cat="tam-ly">Tư vấn tâm lý</button>
+              <button type="button" class="filter-chip" data-cat="co-so-vat-chat">Cơ sở vật chất</button>
+              <button type="button" class="filter-chip" data-cat="gop-y">Góp ý chung</button>
+              <button type="button" class="filter-chip" data-cat="bookmarked">⭐ Đã lưu</button>
+            </div>
+          </div>
+          
+          <div id="approvedFeedList" class="card-list"></div>
+
+          <!-- Khu vực riêng cho 2 tài khoản duyệt bài khi đã đăng nhập -->
+          <div id="modQueueSection" class="mod-queue-panel hidden">
+            <div class="section-head">
+              <h2>Chế độ Quản trị (Xóa spam)</h2>
+              <span id="pendingCountBadge" class="count-badge count-warn">0</span>
+            </div>
+            <p class="panel-note">Không cần duyệt trước: bài hợp lệ hiển thị ngay. Quản trị viên có quyền xóa bài/bình luận spam (riêng SOS khẩn cấp luôn bất biến không thể xóa).</p>
+            <div id="pendingQueueList" class="card-list"></div>
+            <button id="modLogoutBtn" type="button" class="btn btn-secondary btn-full">Đăng xuất Quản trị</button>
+          </div>
+        </section>
+
+        <!-- TAB 2: GỬI THƯ ẨN DANH -->
+        <section id="tab-compose" class="tab-view" aria-label="Gửi thư ẩn danh">
+          <div class="glass-card">
+            <h1 class="card-title">Gửi Thư Ẩn Danh</h1>
+            <p class="card-subtitle">Bài viết hợp lệ sẽ <strong>đăng trực tiếp không cần duyệt</strong>. Hệ thống tự động chặn bài quá ngắn (&lt;15 ký tự), ký tự lặp hoặc nghi ngờ spam. Quản trị viên có quyền xóa bài spam.</p>
+
+            <form id="letterForm" autocomplete="off" novalidate>
+              <label class="field-label" for="letterCategory">Chủ đề phản ánh</label>
+              <select id="letterCategory" class="field-input">
+                <option value="an-toan">An toàn học đường / Bạo lực</option>
+                <option value="tam-ly">Tư vấn tâm lý / Hỗ trợ học sinh</option>
+                <option value="co-so-vat-chat">Cơ sở vật chất / Môi trường học tập</option>
+                <option value="gop-y">Góp ý xây dựng nhà trường</option>
+              </select>
+
+              <label class="field-label" for="letterContent">Nội dung ẩn danh</label>
+              <textarea id="letterContent" class="field-input field-textarea" rows="5" maxlength="4000" placeholder="Trình bày rõ sự việc, địa điểm hoặc điều bạn muốn gửi thầy cô (không cần ghi tên, lớp hay SĐT)..." required></textarea>
+              <div class="char-counter"><span id="letterCharCount">0</span> / 4000</div>
+
+              <label class="field-label" for="letterImageInput">Ảnh minh chứng (Tự xóa EXIF/GPS &amp; nén JPEG)</label>
+              <div class="upload-box">
+                <input id="letterImageInput" type="file" accept="image/*" class="hidden-file" />
+                <label for="letterImageInput" class="btn btn-secondary btn-sm">Chọn ảnh an toàn</label>
+                <span id="exifStatusText" class="exif-status">Chưa chọn ảnh</span>
+              </div>
+              <div id="imagePreviewWrap" class="preview-wrap hidden">
+                <img id="imagePreviewImg" alt="Ảnh đã xóa EXIF" class="preview-img" />
+                <div id="imageMetaInfo" class="preview-meta"></div>
+                <button id="clearImageBtn" type="button" class="btn btn-ghost btn-sm">Bỏ ảnh</button>
+              </div>
+
+              <button id="submitLetterBtn" type="submit" class="btn btn-primary btn-full online-gated">
+                Đăng bài ẩn danh ngay (Có lọc spam tự động)
+              </button>
+              <p class="form-hint">Bắt buộc có Internet trực tiếp (không VPN) để gửi bài mới.</p>
+            </form>
+          </div>
+        </section>
+
+        <!-- TAB 3: SOS KHẨN CẤP (GIỮ 3 GIÂY) -->
+        <section id="tab-sos" class="tab-view" aria-label="SOS Khẩn cấp">
+          <div class="glass-card sos-panel">
+            <div class="sos-header">
+              <span class="pill pill-hot">Bỏ qua kiểm duyệt • Bất biến</span>
+              <h1 class="card-title">SOS Khẩn Cấp</h1>
+              <p class="card-subtitle">Giữ chặt nút <strong>3 giây</strong> để phát cảnh báo lên Bảng Nóng ngay lập tức. Thả sớm sẽ tự hủy an toàn.</p>
+            </div>
+
+            <label class="field-label" for="sosNoteInput">Tình huống ngắn gọn (không bắt buộc)</label>
+            <input id="sosNoteInput" type="text" class="field-input" maxlength="200" placeholder="Ví dụ: Cần hỗ trợ gấp tại cổng sau / nhà xe…" />
+
+            <div class="sos-hold-container">
+              <svg class="sos-ring" viewBox="0 0 220 220" aria-hidden="true">
+                <circle class="sos-ring-track" cx="110" cy="110" r="96"></circle>
+                <circle id="sosRingProgress" class="sos-ring-progress" cx="110" cy="110" r="96"></circle>
+              </svg>
+              <button id="sosHoldBtn" type="button" class="sos-btn online-gated" aria-label="Giữ 3 giây để phát SOS khẩn cấp">
+                <span id="sosBtnMainText" class="sos-btn-main">SOS</span>
+                <span id="sosBtnSubText" class="sos-btn-sub">GIỮ 3 GIÂY</span>
+              </button>
+            </div>
+
+            <div id="sosCountdownHint" class="sos-status-text">Sẵn sàng kích hoạt khi có Internet (không VPN)</div>
+
+            <div id="sosActivePanel" class="sos-active-box hidden">
+              <div class="sos-live-pill">● ĐANG PHÁT SOS KHẨN CẤP (BẤT BIẾN)</div>
+              <div class="sos-telemetry">
+                <div><span>GPS liên tục:</span> <strong id="sosGpsText">Đang định vị…</strong></div>
+                <div><span>Wake Lock:</span> <strong id="sosWakeLockText">Đang bật</strong></div>
+                <div><span>Ghi âm:</span> <strong id="sosAudioText">Đang khởi động</strong></div>
+                <div><span>Camera:</span> <strong id="sosCameraText">Đang khởi động</strong></div>
+              </div>
+
+              <div class="sos-video-wrap">
+                <video id="sosVideoPreview" autoplay playsinline muted class="sos-video"></video>
+                <div id="sosVideoFallback" class="sos-video-fallback hidden">Thiết bị không có quyền Camera – vẫn duy trì GPS &amp; ghi âm.</div>
+              </div>
+
+              <div class="sos-controls">
+                <button id="muteSirenBtn" type="button" class="btn btn-stealth">🔇 Tắt còi (Ẩn nấp)</button>
+                <button id="switchCameraBtn" type="button" class="btn btn-secondary">🔄 Đổi Camera</button>
+              </div>
+              <button id="stopLocalCaptureBtn" type="button" class="btn btn-ghost btn-full">Dừng còi/camera trên máy (Bản SOS đã phát vẫn bất biến)</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: LIVE CHAT REALTIME -->
+        <section id="tab-chat" class="tab-view" aria-label="Live Chat trực tiếp">
+          <div class="glass-card chat-card">
+            <div class="chat-top">
+              <div>
+                <h1 class="card-title">Live Chat Trực Tiếp</h1>
+                <p class="card-subtitle">Tên ẩn danh theo phiên • Chống spam tự động</p>
+              </div>
+              <label class="toggle-inline">
+                <input id="chatAutoScroll" type="checkbox" checked />
+                <span>Cuộn tự động</span>
+              </label>
+            </div>
+
+            <div class="chat-room-row">
+              <label class="sr-only" for="chatRoomSelect">Chọn kênh chat</label>
+              <select id="chatRoomSelect" class="field-input field-compact">
+                <option value="global">Kênh Chung – THCS Long Phước</option>
+              </select>
+            </div>
+
+            <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+
+            <form id="chatForm" class="chat-form" autocomplete="off">
+              <input id="chatInput" type="text" class="field-input chat-input" maxlength="500" placeholder="Nhắn ẩn danh trực tiếp..." />
+              <button id="chatSendBtn" type="submit" class="btn btn-primary online-gated">Gửi</button>
+            </form>
+            <div class="form-hint">Giới hạn chống flood: tối thiểu 2,5 giây giữa mỗi tin nhắn.</div>
+          </div>
+        </section>
+
+        <!-- TAB 5: KHO LƯU TRỮ, BẢO MẬT & HƯỚNG DẪN ĐA NỀN TẢNG -->
+        <section id="tab-vault" class="tab-view" aria-label="Lưu trữ, Bảo mật và Hướng dẫn">
+          <div class="glass-card">
+            <h1 class="card-title">Kho Lưu Trữ Trên Máy</h1>
+            <p class="card-subtitle">Lưu toàn bộ bài viết, bản ghi SOS, tọa độ GPS và lịch sử Live Chat vào IndexedDB trên thiết bị, kèm kiểm tra toàn vẹn SHA-256.</p>
+
+            <div class="stats-grid">
+              <div class="stat-tile"><strong id="statPosts">0</strong><span>Bài &amp; SOS</span></div>
+              <div class="stat-tile"><strong id="statGps">0</strong><span>Điểm GPS</span></div>
+              <div class="stat-tile"><strong id="statChats">0</strong><span>Tin Chat</span></div>
+              <div class="stat-tile"><strong id="statChunks">0</strong><span>Chunk SOS</span></div>
+            </div>
+
+            <div class="action-stack">
+              <button id="exportJsonBtn" type="button" class="btn btn-primary btn-full">⬇ Tải gói Offline Bundle (.JSON + SHA-256)</button>
+              <button id="exportZipBtn" type="button" class="btn btn-secondary btn-full">📦 Tải gói đầy đủ (.ZIP + Manifest SHA-256)</button>
+              <button id="printReportBtn" type="button" class="btn btn-secondary btn-full">🖨 In / Xuất Báo Cáo Khẩn Cấp (PDF)</button>
+              <button id="copyShareLinkBtn" type="button" class="btn btn-ghost btn-full">🔗 Sao chép liên kết ứng dụng để chia sẻ</button>
+            </div>
+
+            <div class="divider-line"></div>
+            <h2 class="sub-heading">Kiểm tra toàn vẹn SHA-256</h2>
+            <input id="verifyFileInput" type="file" accept=".json,application/json" class="hidden-file" />
+            <label for="verifyFileInput" class="btn btn-ghost btn-full">🔍 Chọn file .JSON để xác minh không bị sửa đổi</label>
+            <div id="verifyResultBox" class="verify-box hidden"></div>
+          </div>
+
+          <!-- Bảng trạng thái bảo mật trực quan -->
+          <div class="glass-card section-gap">
+            <h2 class="sub-heading">Trạng thái An ninh Hệ thống</h2>
+            <div class="security-list">
+              <div class="sec-row"><span>VPN / Proxy Guard</span><strong id="secVpnStatus" class="sec-ok">Đang bảo vệ</strong></div>
+              <div class="sec-row"><span>Zero-PII &amp; Xóa EXIF ảnh</span><strong class="sec-ok">Đã bật</strong></div>
+              <div class="sec-row"><span>Bất biến (Chặn sửa/xóa gốc)</span><strong class="sec-ok">Đã khóa Rules</strong></div>
+              <div class="sec-row"><span>Giao thức &amp; CSP chống XSS</span><strong id="secHttpsStatus" class="sec-ok">Kiểm tra…</strong></div>
+              <div class="sec-row"><span>Kết nối Firebase Production</span><strong id="secFbStatus" class="sec-warn">Chờ cấu hình</strong></div>
+            </div>
+          </div>
+
+          <!-- Hướng dẫn sử dụng đa nền tảng ngay trong app -->
+          <div class="glass-card section-gap">
+            <h2 class="sub-heading">Hướng dẫn cài đặt &amp; sử dụng</h2>
+            <div class="guide-grid">
+              <div class="guide-item">
+                <h3>📱 Điện thoại Android</h3>
+                <p>Tải file <code>.apk</code> từ GitHub Actions → cho phép cài đặt từ nguồn tin cậy → mở app, cấp quyền GPS/Camera/Micro khi dùng SOS. Bắt buộc <strong>tắt VPN / 1.1.1.1</strong> khi sử dụng.</p>
+              </div>
+              <div class="guide-item">
+                <h3>🍎 iPhone / iPad (iOS)</h3>
+                <p>Mở địa chỉ web bằng <strong>Safari</strong> → bấm nút <strong>Chia sẻ (Share)</strong> → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> để dùng toàn màn hình như app thật.</p>
+              </div>
+              <div class="guide-item">
+                <h3>💻 Máy tính Windows / macOS</h3>
+                <p>Mở bằng Chrome hoặc Edge → bấm biểu tượng <strong>Cài đặt ứng dụng</strong> trên thanh địa chỉ (Install PWA). Giao diện tự động mở rộng thành bảng điều khiển lớn cực dễ thao tác.</p>
+              </div>
+              <div class="guide-item">
+                <h3>🔒 An toàn khi cần ẩn nấp</h3>
+                <p>Bấm biểu tượng <strong>🧮</strong> ở góc trên bên phải để ngụy trang ngay sang màn hình máy tính bỏ túi. Khi phát SOS có thể bấm <strong>Tắt còi (Ẩn nấp)</strong> mà vẫn giữ GPS &amp; ghi âm.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Moderator Login Modal -->
+  <div id="modModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modModalTitle">
+    <div class="modal-backdrop" id="modModalBackdrop"></div>
+    <div class="modal-card glass-card">
+      <h2 id="modModalTitle" class="card-title">Đăng nhập Quản trị (2 Tài khoản)</h2>
+      <p class="card-subtitle">Chỉ chấp nhận đúng 2 tài khoản đã được cấp Custom Claim <code>role: "moderator"</code> bằng Admin SDK trên máy chủ Firebase.</p>
+      <form id="modLoginForm" autocomplete="off">
+        <label class="field-label" for="modEmailInput">Email quản trị</label>
+        <input id="modEmailInput" type="email" class="field-input" placeholder="admin@thcslongphuoc.edu.vn" required />
+        <label class="field-label" for="modPasswordInput">Mật khẩu</label>
+        <input id="modPasswordInput" type="password" class="field-input" placeholder="••••••••" required />
+        <div class="modal-actions">
+          <button id="modCancelBtn" type="button" class="btn btn-secondary">Đóng</button>
+          <button type="submit" class="btn btn-primary">Xác thực</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./site-settings.js"></script>
+  <script src="./config.js"></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

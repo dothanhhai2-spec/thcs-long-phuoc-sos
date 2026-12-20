@@ -1,0 +1,151 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== HELPER FUNCTIONS (BẢN CHÍNH THỨC v2.2) =====
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Chỉ đúng 2 tài khoản được cấp Custom Claim role == "moderator" bằng Admin SDK
+    function isModerator() {
+      return isSignedIn() && request.auth.token.role == 'moderator';
+    }
+
+    // Bắt buộc Firebase App Check (Play Integrity / reCAPTCHA Enterprise)
+    function hasValidApp() {
+      return request.appCheck != null;
+    }
+
+    function isValidLetterText(val) {
+      return val is string
+        && val.size() >= 15
+        && val.size() <= 4000
+        && !val.matches('^(.)\\1{6,}$'); // chặn ký tự lặp spam kiểu "aaaaaaaa"
+    }
+
+    function isValidCommentText(val) {
+      return val is string
+        && val.size() >= 4
+        && val.size() <= 600
+        && !val.matches('^(.)\\1{6,}$');
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isValidGps(gps) {
+      return gps == null || (
+        gps is map
+        && gps.lat is number && gps.lat >= -90 && gps.lat <= 90
+        && gps.lng is number && gps.lng >= -180 && gps.lng <= 180
+        && (!('accuracy' in gps) || (gps.accuracy is number && gps.accuracy >= 0))
+      );
+    }
+
+    // ===== 1. BÀI VIẾT & SOS (TỰ ĐỘNG ĐĂNG KHÔNG CẦN DUYỆT + CHỐNG SPAM + QUẢN TRỊ ĐƯỢC XÓA BÀI SPAM) =====
+    match /posts/{postId} {
+      // Mọi bài hợp lệ và SOS đều hiển thị trực tiếp
+      allow read: if resource.data.status == 'approved'
+                  || resource.data.type == 'sos'
+                  || isModerator();
+
+      allow create: if hasValidApp()
+        && request.resource.data.keys().hasOnly([
+          'type', 'category', 'content', 'imageUrl', 'imageSha256',
+          'status', 'isHotPinned', 'gps', 'sessionId', 'authorAlias',
+          'audioChunkCount', 'hasCamera', 'createdAt', 'clientHash', 'mapsUrl'
+        ])
+        && isNonEmptyString(request.resource.data.sessionId, 64)
+        && isNonEmptyString(request.resource.data.authorAlias, 40)
+        && isValidGps(request.resource.data.gps)
+        && request.resource.data.createdAt == request.time
+        && (
+          // Thư ẩn danh thường: đăng trực tiếp (không cần duyệt) nhưng bắt buộc qua kiểm tra chống spam độ dài
+          (
+            request.resource.data.type == 'letter'
+            && request.resource.data.status == 'approved'
+            && request.resource.data.isHotPinned == false
+            && isValidLetterText(request.resource.data.content)
+          )
+          ||
+          // SOS Khẩn cấp: ghim nóng đầu diễn đàn, bất biến tuyệt đối
+          (
+            request.resource.data.type == 'sos'
+            && request.resource.data.status == 'approved'
+            && request.resource.data.isHotPinned == true
+            && isNonEmptyString(request.resource.data.content, 4000)
+          )
+        );
+
+      // Không cho phép sửa nội dung gốc bài viết đã đăng
+      allow update: if false;
+
+      // Quản trị viên ĐƯỢC XÓA bài thư spam; riêng tín hiệu SOS KHẨN CẤP luôn bất biến không thể xóa
+      allow delete: if hasValidApp()
+        && isModerator()
+        && resource.data.type == 'letter';
+
+      // ===== 1B. BÌNH LUẬN ẨN DANH DƯỚI TỪNG BÀI VIẾT =====
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if hasValidApp()
+          && request.resource.data.keys().hasOnly([
+            'postId', 'sessionId', 'alias', 'roleTag', 'text', 'createdAt', 'cmtSha256'
+          ])
+          && request.resource.data.postId == postId
+          && isNonEmptyString(request.resource.data.sessionId, 64)
+          && isNonEmptyString(request.resource.data.alias, 40)
+          && isValidCommentText(request.resource.data.text)
+          && (
+            request.resource.data.roleTag == 'student'
+            || (request.resource.data.roleTag == 'moderator' && isModerator())
+          )
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if hasValidApp() && isModerator();
+      }
+    }
+
+    // ===== 2. TỌA ĐỘ GPS & CHUNK BẰNG CHỨNG SOS (APPEND-ONLY) =====
+    match /sos_breadcrumbs/{eventId} {
+      allow read: if hasValidApp() || isModerator();
+      allow create: if hasValidApp()
+        && request.resource.data.keys().hasOnly([
+          'postId', 'sessionId', 'lat', 'lng', 'accuracy',
+          'isFinalLock', 'source', 'capturedAt', 'chunkSha256'
+        ])
+        && isNonEmptyString(request.resource.data.postId, 128)
+        && isNonEmptyString(request.resource.data.sessionId, 64)
+        && request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.capturedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ===== 3. LIVE CHAT THEO PHIÊN SOS & KÊNH CHUNG =====
+    match /chat_rooms/{roomId}/messages/{messageId} {
+      allow read: if hasValidApp() || isModerator();
+      allow create: if hasValidApp()
+        && request.resource.data.keys().hasOnly([
+          'roomId', 'sessionId', 'alias', 'roleTag', 'text', 'createdAt', 'msgSha256'
+        ])
+        && request.resource.data.roomId == roomId
+        && isNonEmptyString(request.resource.data.sessionId, 64)
+        && isNonEmptyString(request.resource.data.alias, 40)
+        && isNonEmptyString(request.resource.data.text, 500)
+        && (
+          request.resource.data.roleTag == 'student'
+          || (request.resource.data.roleTag == 'moderator' && isModerator())
+        )
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if hasValidApp() && isModerator();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

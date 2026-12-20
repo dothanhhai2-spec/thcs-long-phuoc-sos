@@ -1,0 +1,38 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+    }
+
+    function isValidSosAudioChunk() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('audio/(webm|mp4|ogg|wav).*');
+    }
+
+    // Ảnh đính kèm thư ẩn danh (đã nén JPEG & xóa sạch EXIF ở Client trước khi tải lên)
+    match /letters/{sessionId}/{fileName} {
+      allow read: if true;
+      allow create: if isValidImageUpload() && resource == null;
+      // Bất biến: cấm ghi đè và cấm xóa vĩnh viễn
+      allow update, delete: if false;
+    }
+
+    // Chunk ghi âm / bằng chứng SOS khẩn cấp (append-only, không thể sửa/xóa)
+    match /sos_evidence/{postId}/{fileName} {
+      allow read: if true;
+      allow create: if (isValidImageUpload() || isValidSosAudioChunk()) && resource == null;
+      allow update, delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

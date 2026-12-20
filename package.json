@@ -1,0 +1,29 @@
+{
+  "name": "thcs-long-phuoc-sos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hộp Thư Ẩn Danh & SOS Khẩn Cấp – THCS Long Phước - TP. Đồng Nai (Zero-PII, Immutable, Mobile-First, GitHub Ready)",
+  "type": "module",
+  "scripts": {
+    "prepare:www": "node scripts/prepare-www.mjs",
+    "cap:sync": "npm run prepare:www && npx cap sync android",
+    "cap:add:android": "npx cap add android",
+    "cap:open:android": "npx cap open android",
+    "dev": "npx --yes serve . -l 5173",
+    "set-moderators": "node scripts/set-moderators.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/filesystem": "^6.0.1",
+    "@capacitor/geolocation": "^6.0.1",
+    "@capacitor/haptics": "^6.0.1",
+    "@capacitor/network": "^6.0.1",
+    "@capacitor/share": "^6.0.2",
+    "@capacitor/status-bar": "^6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
