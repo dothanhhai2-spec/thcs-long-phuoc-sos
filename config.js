@@ -17,7 +17,7 @@ window.APP_CONFIG = {
   googleMapsApiKey: "",
 
   // URL chính thức của ứng dụng để chia sẻ / QR
-publicAppUrl: "[https://dothanhhai2-spec.github.io/thcs-long-phuoc-sos/](https://dothanhhai2-spec.github.io/thcs-long-phuoc-sos/)",
+publicAppUrl: "https://dothanhhai2-spec.github.io/thcs-long-phuoc-sos/",
   // Firebase Production (bắt buộc khi bật đồng bộ đám mây)
   firebase: {
     apiKey: "",
