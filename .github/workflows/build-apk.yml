@@ -1,0 +1,203 @@
+name: Build Official Signed Android APK (THCS Long Phuoc SOS v2.0)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies & prepare www/
+        run: |
+          npm install --no-audit --no-fund
+          npm run prepare:www
+
+      - name: Inject official production config.js from GitHub Secrets
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          APP_CHECK_SITE_KEY: ${{ secrets.APP_CHECK_SITE_KEY }}
+          VPN_CHECK_ENDPOINT: ${{ secrets.VPN_CHECK_ENDPOINT }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          PUBLIC_APP_URL: ${{ secrets.PUBLIC_APP_URL }}
+        run: |
+          cat > www/config.js <<EOF
+          window.APP_CONFIG = {
+            environment: "production",
+            schoolName: "THCS LONG PHƯỚC - TP. ĐỒNG NAI",
+            appVersion: "2.0.0",
+            sosHoldMs: 3000,
+            chatCooldownMs: 2500,
+            blockVpn: true,
+            vpnCheckEndpoint: "${VPN_CHECK_ENDPOINT}",
+            googleMapsApiKey: "${GOOGLE_MAPS_API_KEY}",
+            publicAppUrl: "${PUBLIC_APP_URL}",
+            firebase: {
+              apiKey: "${FIREBASE_API_KEY}",
+              authDomain: "${FIREBASE_AUTH_DOMAIN}",
+              projectId: "${FIREBASE_PROJECT_ID}",
+              storageBucket: "${FIREBASE_STORAGE_BUCKET}",
+              messagingSenderId: "${FIREBASE_MESSAGING_SENDER_ID}",
+              appId: "${FIREBASE_APP_ID}"
+            },
+            appCheckSiteKey: "${APP_CHECK_SITE_KEY}"
+          };
+          EOF
+
+      - name: Initialize & sync Capacitor Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Inject VpnGuard Native Plugin & security hardening (no cleartext, R8/ProGuard)
+        run: |
+          mkdir -p android/app/src/main/res/xml
+          mkdir -p android/app/src/main/java/vn/edu/dongnai/thcslongphuoc/sos
+          cp android-templates/network_security_config.xml android/app/src/main/res/xml/network_security_config.xml
+          cp android-templates/proguard-rules.pro android/app/proguard-rules.pro
+          cp android-templates/VpnGuardPlugin.java android/app/src/main/java/vn/edu/dongnai/thcslongphuoc/sos/VpnGuardPlugin.java
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # 1. Register VpnGuardPlugin in MainActivity.java
+          ma_path = Path("android/app/src/main/java/vn/edu/dongnai/thcslongphuoc/sos/MainActivity.java")
+          if ma_path.exists():
+              ma = ma_path.read_text(encoding="utf-8")
+              if "VpnGuardPlugin" not in ma:
+                  ma = ma.replace(
+                      "public class MainActivity extends BridgeActivity {}",
+                      """public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(android.os.Bundle savedInstanceState) {
+                  registerPlugin(VpnGuardPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }"""
+                  )
+                  ma_path.write_text(ma, encoding="utf-8")
+
+          # 2. Harden AndroidManifest.xml
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          txt = manifest_path.read_text(encoding="utf-8")
+          if 'android:usesCleartextTraffic' not in txt:
+              txt = txt.replace(
+                  '<application',
+                  '<application android:usesCleartextTraffic="false" android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config"',
+                  1
+              )
+          perms = [
+              'android.permission.INTERNET',
+              'android.permission.ACCESS_NETWORK_STATE',
+              'android.permission.ACCESS_FINE_LOCATION',
+              'android.permission.ACCESS_COARSE_LOCATION',
+              'android.permission.CAMERA',
+              'android.permission.RECORD_AUDIO',
+              'android.permission.VIBRATE',
+              'android.permission.WAKE_LOCK',
+              'android.permission.MODIFY_AUDIO_SETTINGS'
+          ]
+          inject = "\n".join(f'    <uses-permission android:name="{p}" />' for p in perms if p not in txt)
+          if inject:
+              txt = txt.replace('</manifest>', inject + '\n</manifest>', 1)
+          manifest_path.write_text(txt, encoding="utf-8")
+
+          # 3. Enable R8 obfuscation & APK Signature v2/v3
+          gradle_path = Path("android/app/build.gradle")
+          g = gradle_path.read_text(encoding="utf-8")
+          if 'minifyEnabled false' in g:
+              g = g.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true')
+          if 'signingConfigs' not in g and 'android {' in g:
+              sig_block = '''
+              signingConfigs {
+                  release {
+                      if (System.getenv("KEYSTORE_FILE") != null) {
+                          storeFile file(System.getenv("KEYSTORE_FILE"))
+                          storePassword System.getenv("KEYSTORE_PASSWORD")
+                          keyAlias System.getenv("KEY_ALIAS")
+                          keyPassword System.getenv("KEY_PASSWORD")
+                          v1SigningEnabled true
+                          v2SigningEnabled true
+                          v3SigningEnabled true
+                      }
+                  }
+              }
+          '''
+              g = g.replace('buildTypes {', sig_block + '\n    buildTypes {', 1)
+              g = g.replace(
+                  'proguardFiles getDefaultProguardFile(',
+                  'signingConfig (System.getenv("KEYSTORE_FILE") != null ? signingConfigs.release : signingConfigs.debug)\n            proguardFiles getDefaultProguardFile(',
+                  1
+              )
+          gradle_path.write_text(g, encoding="utf-8")
+          PY
+
+      - name: Decode Release Keystore from Secrets (optional)
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/release.jks"
+            echo "KEYSTORE_FILE=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK with Gradle (R8 obfuscation)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          if [ "${{ steps.keystore.outputs.has_keystore }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            echo "APK_PATH=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            echo "APK_PATH=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compute SHA-256 checksum for built APK
+        run: |
+          sha256sum "${APK_PATH}" > "${APK_PATH}.sha256"
+          cat "${APK_PATH}.sha256"
+
+      - name: Upload Official APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: THCS-Long-Phuoc-SOS-Official-APK-v2
+          path: |
+            ${{ env.APK_PATH }}
+            ${{ env.APK_PATH }}.sha256
+          retention-days: 30
